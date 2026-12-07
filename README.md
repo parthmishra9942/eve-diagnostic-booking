@@ -1,4 +1,28 @@
-# EVE Diagnostic Booking Service
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="EVE Diagnostic Booking Service" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://eve-diagnostic-booking.onrender.com/docs"><b>🚀 Live demo</b></a> ·
+  <a href="#api-reference">📚 API reference</a> ·
+  <a href="#system-architecture">🏗️ Architecture</a> ·
+  <a href="#testing">✅ Tests</a>
+</p>
+
+# 🧪 EVE Diagnostic Booking Service
+
+## 🎬 See it in action
+
+<p align="center">
+  <img src="docs/assets/demo.gif" alt="Animated demo: login, pick a centre, book, pay, webhook confirms the booking" width="90%">
+</p>
+
+> Real responses from the running API: book a test, pay, the signed webhook confirms it, and a replayed webhook is safely ignored. ✨
+
+<p align="center">
+  <img src="docs/assets/swagger-overview.png" alt="Themed Swagger UI overview" width="48%">
+  <img src="docs/assets/swagger-endpoints.png" alt="Swagger UI endpoint list" width="48%">
+</p>
 
 > **Engineered by [Parth Mishra](https://github.com/parthmishra9942)**  
 > *Final-Year B.Tech Computer Science & Engineering (AI/ML) @ VIT Bhopal University*  

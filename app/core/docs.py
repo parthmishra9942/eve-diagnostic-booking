@@ -142,7 +142,7 @@ body{margin:0;background:radial-gradient(1200px 500px at 70% -10%,#13335a55,tran
 .swagger-ui .info .title small{background:#0d2a22;color:#34d399;border:1px solid #1f5f4a;top:-6px}
 .swagger-ui .info .title small.version-stamp{background:#13213f;color:#7dd3fc;border-color:#243052}
 .swagger-ui .info a,.swagger-ui .renderedMarkdown a{color:var(--accent)}
-.swagger-ui .info h3{margin-top:22px;border-bottom:1px solid var(--border);padding-bottom:6px}
+.swagger-ui .info h3,.swagger-ui .info .renderedMarkdown h3,.swagger-ui .markdown h3{margin-top:22px;border-bottom:1px solid var(--border);padding-bottom:6px;color:var(--text)!important}
 .swagger-ui .info code,.swagger-ui .renderedMarkdown code{background:#0f1c3a;color:#7dd3fc;border:1px solid #1d2a4d;
   border-radius:6px;padding:1px 6px;font-size:.88em}
 .swagger-ui .info pre{background:#0a1226;border:1px solid var(--border);border-radius:10px;padding:14px;overflow:auto}
