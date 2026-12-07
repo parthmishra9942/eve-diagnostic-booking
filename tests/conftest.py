@@ -19,6 +19,7 @@ os.environ["JWT_SECRET_KEY"] = "test-secret"
 os.environ["WEBHOOK_SECRET"] = "test-webhook-secret"
 os.environ["CACHE_ENABLED"] = "true"
 os.environ["LOG_LEVEL"] = "WARNING"
+os.environ["AUTO_SEED_DEMO_DATA"] = "false"
 os.environ.pop("ADMIN_EMAIL", None)
 
 from datetime import datetime, timedelta, timezone  # noqa: E402

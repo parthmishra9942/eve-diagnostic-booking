@@ -45,7 +45,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("seed")
 
 
-async def seed() -> None:
+async def seed(print_banner: bool = True) -> None:
     logger.info("Ensuring database schema exists...")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -269,6 +269,8 @@ async def seed() -> None:
         await session.commit()
 
     logger.info("[SUCCESS] Database seeding successfully completed!")
+    if not print_banner:
+        return
     print("\n" + "=" * 65)
     print("EVE DIAGNOSTICS SEED COMPLETE - READY FOR TESTING")
     print("=" * 65)

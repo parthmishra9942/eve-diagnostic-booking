@@ -12,6 +12,19 @@ Backend service for **diagnostic test bookings with simulated payments and an id
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg)](https://docker.com)
 [![Pytest](https://img.shields.io/badge/Pytest-Asyncio%20Passed-brightgreen.svg)](tests/)
 
+## Live demo
+
+**[eve-diagnostic-booking.onrender.com/docs](https://eve-diagnostic-booking.onrender.com/docs)** - interactive Swagger UI on a free Render instance (the first request after idle can take 30-60 s to wake it).
+
+1. Click **Authorize** and sign in with `patient@example.com` / `Patient12345` (username = e-mail).
+2. `GET /api/v1/centres` and `GET /api/v1/centres/{id}/tests` to pick a centre and a test.
+3. `POST /api/v1/bookings` with a future `appointment_datetime` - it starts `PENDING` with the price locked.
+4. `POST /api/v1/payments?simulate=success` - the signed webhook confirms the booking in the background.
+5. `GET /api/v1/bookings/{id}` - it is now `CONFIRMED`.
+
+Demo data and the three demo accounts (patient / staff / admin) are seeded automatically on first start
+(`AUTO_SEED_DEMO_DATA=false` turns that off). The live database is a throw-away demo - do not enter real personal data.
+
 **Key Highlights:** Clean Layered Architecture · Pessimistic Row Locking (`SELECT ... FOR UPDATE`) · Event Ledger Idempotency Key · Strict State Machine · Redis Cache with Fail-Open · SlowAPI Rate Limiting · Zero Mocking Leaks.
 
 ---

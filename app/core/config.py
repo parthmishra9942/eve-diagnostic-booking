@@ -45,5 +45,12 @@ class Settings(BaseSettings):
     admin_email: str | None = None
     admin_password: str | None = None
 
+    # Demo data: on startup, seed centres / tests / prices / demo users if the catalogue is empty.
+    # Idempotent. Turn off with AUTO_SEED_DEMO_DATA=false for a clean production database.
+    auto_seed_demo_data: bool = True
+
+    # Public links shown on the API docs page
+    repo_url: str = "https://github.com/parthmishra9942/eve-diagnostic-booking"
+
 
 settings = Settings()

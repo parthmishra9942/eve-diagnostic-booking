@@ -4,7 +4,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, status
 
-from app.api.deps import CurrentUser, DbSession, StaffUser
+from app.api.deps import DbSession, StaffUser
+from app.api.responses import CONFLICT, NOT_FOUND, STAFF_ONLY, VALIDATION
 from app.core.cache import cache
 from app.schemas.catalog import (
     CentreCreate,
@@ -21,7 +22,13 @@ router = APIRouter(prefix="/centres", tags=["Diagnostic Centres"])
 CACHE_NAMESPACE = "centres"
 
 
-@router.post("", response_model=CentreRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CentreRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a centre (staff)",
+    responses=STAFF_ONLY,
+)
 async def create_centre(data: CentreCreate, session: DbSession, _staff: StaffUser):
     """Create a diagnostic centre (staff/admin only)."""
     centre = await CatalogService(session).create_centre(data)
@@ -29,7 +36,7 @@ async def create_centre(data: CentreCreate, session: DbSession, _staff: StaffUse
     return centre
 
 
-@router.get("", response_model=Page[CentreRead])
+@router.get("", response_model=Page[CentreRead], summary="Search centres", responses=VALIDATION)
 async def list_centres(
     session: DbSession,
     name: Annotated[str | None, Query(max_length=150, description="Case-insensitive name contains")] = None,
@@ -55,24 +62,41 @@ async def list_centres(
     return page
 
 
-@router.get("/{centre_id}", response_model=CentreRead)
+@router.get("/{centre_id}", response_model=CentreRead, summary="Get a centre", responses=NOT_FOUND)
 async def get_centre(centre_id: int, session: DbSession):
+    """One centre by id."""
     return await CatalogService(session).get_centre(centre_id)
 
 
-@router.get("/{centre_id}/tests", response_model=list[CentreTestRead])
+@router.get(
+    "/{centre_id}/tests",
+    response_model=list[CentreTestRead],
+    summary="Tests offered by a centre",
+    responses=NOT_FOUND,
+)
 async def list_centre_tests(centre_id: int, session: DbSession):
     """Tests offered by a centre, with price and turnaround time."""
     return await CatalogService(session).list_centre_tests(centre_id)
 
 
-@router.post("/{centre_id}/tests", response_model=CentreTestRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{centre_id}/tests",
+    response_model=CentreTestRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Offer a test at a centre (staff)",
+    responses={**STAFF_ONLY, **NOT_FOUND, **CONFLICT},
+)
 async def link_test(centre_id: int, data: CentreTestCreate, session: DbSession, _staff: StaffUser):
     """Offer a diagnostic test at a centre with a price (staff/admin only)."""
     return await CatalogService(session).link_test(centre_id, data)
 
 
-@router.put("/{centre_id}/tests/{test_id}", response_model=CentreTestRead)
+@router.put(
+    "/{centre_id}/tests/{test_id}",
+    response_model=CentreTestRead,
+    summary="Update price / turnaround (staff)",
+    responses={**STAFF_ONLY, **NOT_FOUND},
+)
 async def update_centre_test(
     centre_id: int, test_id: int, data: CentreTestUpdate, session: DbSession, _staff: StaffUser
 ):

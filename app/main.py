@@ -6,14 +6,17 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, ConfigDict, Field
 from slowapi.errors import RateLimitExceeded
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.v1 import api_router
 from app.core.cache import cache
 from app.core.config import settings
 from app.core.database import SessionLocal, engine
+from app.core.docs import CONTACT, DESCRIPTION, LICENSE, TAGS_METADATA, swagger_ui_page
 from app.core.exceptions import (
     AppError,
     app_error_handler,
@@ -23,7 +26,7 @@ from app.core.exceptions import (
 )
 from app.core.logging import configure_logging, request_id_ctx
 from app.core.rate_limit import limiter
-from app.models import UserRole
+from app.models import Centre, UserRole
 from app.services.auth_service import AuthService
 
 logger = logging.getLogger("app.request")
@@ -79,9 +82,35 @@ async def _bootstrap_admin() -> None:
         logging.getLogger(__name__).exception("could not bootstrap admin user")
 
 
+async def _seed_demo_data() -> None:
+    """Populate demo centres / tests / prices / users on a brand-new database (idempotent)."""
+    if not settings.auto_seed_demo_data:
+        return
+    try:
+        async with SessionLocal() as session:
+            empty = (await session.scalar(select(func.count()).select_from(Centre))) == 0
+        if not empty:
+            return
+        from scripts.seed import seed  # local import: only needed on first boot
+
+        await seed(print_banner=False)
+        logging.getLogger(__name__).info("demo data seeded")
+    except Exception:  # noqa: BLE001 - never block startup on demo data
+        logging.getLogger(__name__).exception("could not seed demo data")
+
+
+class HealthResponse(BaseModel):
+    model_config = ConfigDict(json_schema_extra={"example": {"status": "ok", "database": True, "cache": True}})
+
+    status: str = Field(description="`ok` when the database answers, otherwise `degraded` (HTTP 503).")
+    database: bool = Field(description="PostgreSQL reachable.")
+    cache: bool = Field(description="Redis reachable. `false` does not fail the check - the API fails open.")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await _bootstrap_admin()
+    await _seed_demo_data()
     yield
     await cache.close()
     await engine.dispose()
@@ -92,7 +121,13 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
-        description="Diagnostic test bookings with simulated payments and an idempotent payment webhook.",
+        summary="Diagnostic test bookings with simulated payments and an idempotent payment webhook.",
+        description=DESCRIPTION,
+        contact=CONTACT,
+        license_info=LICENSE,
+        openapi_tags=TAGS_METADATA,
+        docs_url=None,  # replaced by the themed page below
+        generate_unique_id_function=lambda route: route.name,
         lifespan=lifespan,
     )
     app.state.limiter = limiter
@@ -102,7 +137,21 @@ def create_app() -> FastAPI:
     app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
     app.include_router(api_router)
 
-    @app.get("/health", tags=["Health"])
+    @app.get("/docs", include_in_schema=False)
+    async def swagger_docs():
+        return swagger_ui_page(app.openapi_url or "/openapi.json")
+
+    @app.get("/", include_in_schema=False)
+    async def root():
+        return RedirectResponse("/docs")
+
+    @app.get(
+        "/health",
+        tags=["Health"],
+        summary="Health check",
+        response_model=HealthResponse,
+        responses={503: {"model": HealthResponse, "description": "Database unreachable."}},
+    )
     async def health():
         """Liveness + dependency status. Redis being down is reported but does not fail the check."""
         db_ok = True
