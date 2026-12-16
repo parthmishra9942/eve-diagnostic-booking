@@ -109,7 +109,7 @@ class WebhookService:
         if payload.amount != booking.amount or payload.amount != payment.amount:
             raise BadRequestError("Webhook amount does not match the booking amount")
 
-        outcome = self._transition(booking, payload.status)
+        outcome = await self._outcome(booking, payload.status)
 
         # (1) Record the event in the same transaction as the state change. If the unique
         # constraint fires, everything rolls back and the caller reports a duplicate.
@@ -145,6 +145,21 @@ class WebhookService:
             booking_status=booking.status,
             outcome=outcome,
         )
+
+    async def _outcome(self, booking: Booking, status: PaymentStatus) -> WebhookOutcome:
+        # A retry can succeed before the first attempt's FAILED event arrives. That late
+        # failure must not fail a booking the customer has already paid for.
+        if status == PaymentStatus.FAILED and booking.status == BookingStatus.PENDING:
+            paid = await self.session.scalar(
+                select(Payment.id)
+                .where(Payment.booking_id == booking.id, Payment.status == PaymentStatus.SUCCESS)
+                .limit(1)
+            )
+            if paid is not None:
+                logger.warning("late failure ignored, booking has a successful payment",
+                               extra={"booking_id": booking.id})
+                return WebhookOutcome.IGNORED
+        return self._transition(booking, status)
 
     @staticmethod
     def _transition(booking: Booking, status: PaymentStatus) -> WebhookOutcome:

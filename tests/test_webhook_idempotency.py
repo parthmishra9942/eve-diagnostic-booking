@@ -140,3 +140,21 @@ async def test_webhook_validation_and_lookup_errors(client, user_headers, bookin
     assert (await _counts())[0] == 0
     ok = signed_webhook(event_id="e3", booking_id=booking["id"], transaction_id=pay["transaction_id"])
     assert (await client.post(WEBHOOK, json=ok)).json()["status"] == "processed"
+
+
+async def test_late_failure_does_not_fail_a_booking_that_was_paid_on_retry(
+    client, user_headers, booking, manual_webhooks
+):
+    """Attempt 1 fails, attempt 2 succeeds, then the events arrive oldest first."""
+    failed = await _pay(client, user_headers, booking["id"], "failed")
+    paid = await _pay(client, user_headers, booking["id"], "success")
+
+    late = await client.post(WEBHOOK, json=signed_webhook(
+        event_id="evt_late", booking_id=booking["id"], transaction_id=failed["transaction_id"], status="FAILED"))
+    assert late.json()["outcome"] == "IGNORED"
+    assert await _booking_status(client, user_headers, booking["id"]) == "PENDING"
+
+    ok = await client.post(WEBHOOK, json=signed_webhook(
+        event_id="evt_ok", booking_id=booking["id"], transaction_id=paid["transaction_id"]))
+    assert ok.json()["outcome"] == "APPLIED"
+    assert await _booking_status(client, user_headers, booking["id"]) == "CONFIRMED"

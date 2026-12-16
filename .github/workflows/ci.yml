@@ -36,6 +36,45 @@ jobs:
         run: |
           pytest -v --durations=10
 
+  postgres:
+    name: Tests and load test on PostgreSQL
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: eve_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      PG_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/eve_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - run: pip install -r requirements-dev.txt
+      - name: Tests with real row locks
+        run: TEST_DATABASE_URL="$PG_URL" pytest -q
+      - name: Load test
+        env:
+          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/eve_test
+          RATE_LIMIT_ENABLED: "false"
+          CACHE_ENABLED: "false"
+          LOG_LEVEL: WARNING
+          JWT_SECRET_KEY: ci-only-secret
+          WEBHOOK_SECRET: ci-only-webhook-secret
+        run: |
+          psql postgresql://postgres:postgres@localhost:5432/eve_test -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+          alembic upgrade head
+          uvicorn app.main:app --port 8000 --no-access-log &
+          for i in $(seq 1 60); do curl -sf localhost:8000/health && break; sleep 1; done
+          python -m scripts.load_test --base http://localhost:8000 | tee load.txt
+          { echo '```'; cat load.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
   docker:
     name: Docker Image Build Test
     runs-on: ubuntu-latest
