@@ -26,7 +26,7 @@
 
 > **Engineered by [Parth Mishra](https://github.com/parthmishra9942)**  
 > *Final-Year B.Tech Computer Science & Engineering (AI/ML) @ VIT Bhopal University*  
-> **Contact:** [Email](mailto:parthmishra9942@gmail.com) | [LinkedIn](https://linkedin.com/in/parth-mishra-4b7578242) | [GitHub](https://github.com/parthmishra9942)
+> **Contact:** [Email](mailto:parthmishra9942@gmail.com) | [LinkedIn](https://linkedin.com/in/parth-mishra-cse) | [GitHub](https://github.com/parthmishra9942)
 
 Backend service for **diagnostic test bookings with simulated payments and an idempotent payment webhook** built for the EVE Healthcare SDE Intern hiring assignment.
 
@@ -34,7 +34,7 @@ Backend service for **diagnostic test bookings with simulated payments and an id
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688.svg)](https://fastapi.tiangolo.com)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://postgresql.org)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED.svg)](https://docker.com)
-[![Pytest](https://img.shields.io/badge/Pytest-Asyncio%20Passed-brightgreen.svg)](tests/)
+[![CI](https://github.com/parthmishra9942/eve-diagnostic-booking/actions/workflows/ci.yml/badge.svg)](https://github.com/parthmishra9942/eve-diagnostic-booking/actions/workflows/ci.yml)
 
 ## Live demo
 
@@ -49,7 +49,7 @@ Backend service for **diagnostic test bookings with simulated payments and an id
 Demo data and the three demo accounts (patient / staff / admin) are seeded automatically on first start
 (`AUTO_SEED_DEMO_DATA=false` turns that off). The live database is a throw-away demo - do not enter real personal data.
 
-**Key Highlights:** Clean Layered Architecture · Pessimistic Row Locking (`SELECT ... FOR UPDATE`) · Event Ledger Idempotency Key · Strict State Machine · Redis Cache with Fail-Open · SlowAPI Rate Limiting · Zero Mocking Leaks.
+**Key Highlights:** Clean Layered Architecture · Pessimistic Row Locking (`SELECT ... FOR UPDATE`) · Event Ledger Idempotency Key · Strict State Machine · Redis Cache with Fail-Open · SlowAPI Rate Limiting.
 
 ---
 
@@ -388,6 +388,10 @@ Even a *different* event for the same booking can't corrupt state. Only `PENDING
 | `CONFIRMED` | ignored (no re-confirm) | ignored (**no regression**) |
 | `FAILED` / `CANCELLED` | ignored | ignored |
 
+One more rule covers retries: if an earlier attempt's `FAILED` event arrives after a
+later attempt has already succeeded, it is ignored, so a paid booking is never
+marked failed just because events arrived in the wrong order.
+
 Ignored events are still recorded (`outcome = IGNORED`) so they stay idempotent and auditable.
 
 ### Defence in depth / safety nets
@@ -429,9 +433,26 @@ pip install -r requirements-dev.txt
 pytest -q                                   # SQLite (temp file), Redis intentionally unreachable
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/eve_test pytest -q   # real row locks
 ```
-42 tests covering auth, catalogue + search/pagination + RBAC, caching and Redis-down fallback, the full booking lifecycle,
+43 tests covering auth, catalogue + search/pagination + RBAC, caching and Redis-down fallback, the full booking lifecycle,
 authorization isolation, price locking, payments (success/failure/retry/guards), signature verification, rate limiting and the
 idempotency/concurrency scenarios above.
+
+### Load test (PostgreSQL 16)
+
+`scripts/load_test.py` runs in CI against a real server and database. One run on a
+GitHub Actions `ubuntu-latest` runner, single uvicorn process, Redis cache off:
+
+| Request | Count | Concurrency | Requests/s | p50 | p95 | p99 |
+|---|---:|---:|---:|---:|---:|---:|
+| `GET /centres` | 1000 | 20 | 252 | 51 ms | 234 ms | 511 ms |
+| `POST /bookings` | 500 | 20 | 215 | 83 ms | 138 ms | 238 ms |
+| `GET /bookings/{id}` | 500 | 20 | 305 | 50 ms | 156 ms | 206 ms |
+| `POST /payments` | 200 | 10 | 110 | 41 ms | 519 ms | 792 ms |
+| `POST /payments/webhook` (same event) | 100 | 50 | 124 | 324 ms | 745 ms | 788 ms |
+
+The same webhook event delivered 100 times, 50 at once, was processed **once**;
+the other 99 were answered `already_processed`. Shared runners are noisy, so
+treat the latencies as indicative.
 
 ## Structured logging
 Every request emits one JSON line with `request_id` (honours an incoming `X-Request-ID`, echoed in the response), `method`,
@@ -460,4 +481,4 @@ carry the same `request_id` via a context variable.
 * Refresh tokens + token revocation, email verification, per-account login lockout; secrets from a vault.
 * Observability: OpenTelemetry traces, Prometheus metrics, correlation of logs across the webhook dispatch.
 * Keyset pagination for large tables, read replicas for catalogue reads, and cache invalidation by tag.
-* CI (lint, type-check, tests against Postgres service), `pre-commit`, and load tests for the webhook path.
+* Lint and type-check in CI, and `pre-commit` hooks.
